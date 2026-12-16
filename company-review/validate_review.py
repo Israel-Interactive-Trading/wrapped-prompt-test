@@ -19,7 +19,9 @@ review.json
   missing   [{key, period, tried: [source ids or URLs]}]   at least two tried before a gap is allowed
   derived   [{key, period, formula, inputs: {name: figure key at the same period}, value}]
   price     {value, date, source}                          the quote used for valuation
-  analysts  {source, ...} or null                          source must be dated within 30 days of as_of
+  analysts  {source, target_low, target_median, target_high, buy, hold, sell, count} or null   numbers only; source dated within 30 days of as_of
+  market    {market_cap_musd, low_52w, high_52w}             numbers only
+  price_history  optional {dates[YYYY-MM-DD], close[], benchmark[], benchmark_name, source}   at least 30 points
   events    [{date, fact, source, interpretation}]         fact and interpretation kept apart
   narrative {thesis[3], bull[2-6], bear[2-6], watch[1-6]} each item {text, refs}; refs point into this file:
               figure:revenue/FY2025   derived:fcf_yield_pct/TTM to Q3 2026   event:2026-11-05   price   analysts   market
@@ -210,6 +212,29 @@ def validate(r, today=None):
             fail('events', f'{tag}: unknown source')
         if not norm(e.get('fact')):
             fail('events', f'{tag}: no fact')
+    # --- numeric blocks: values the page prints must be numbers, never text ---
+    isnum = lambda x: isinstance(x, (int, float)) and not isinstance(x, bool)
+    for blk, keys in (('market', ('market_cap_musd', 'low_52w', 'high_52w')),
+                      ('analysts', ('target_low', 'target_median', 'target_high', 'buy', 'hold', 'sell', 'count'))):
+        for k in keys:
+            v = (r.get(blk) or {}).get(k)
+            if v is not None and not isnum(v):
+                fail('numeric-fields', f'{blk}.{k} must be a number, found {type(v).__name__}')
+    for k in ('buy', 'hold', 'sell', 'count'):
+        v = (r.get('analysts') or {}).get(k)
+        if isnum(v) and (v != int(v) or v < 0):
+            fail('numeric-fields', f'analysts.{k} must be a whole number of 0 or more')
+    ph = r.get('price_history')
+    if ph is not None:
+        ds, cl, bm = ph.get('dates'), ph.get('close'), ph.get('benchmark') or []
+        if not (isinstance(ds, list) and isinstance(cl, list) and len(ds) == len(cl) and len(ds) >= 30):
+            fail('price-history', 'dates and close must be lists of equal length, at least 30 points')
+        else:
+            if not all(isinstance(d, str) and re.fullmatch(r'\d{4}-\d{2}-\d{2}', d) for d in ds):
+                fail('price-history', 'every date must be a YYYY-MM-DD string')
+            if not all(isnum(c) for c in cl + bm) or (bm and len(bm) != len(cl)):
+                fail('price-history', 'close and benchmark must be numbers, with the same length')
+
     # --- narrative: every sentence cites evidence in this file, and none gives advice ---
     n = r.get('narrative')
     if not isinstance(n, dict):

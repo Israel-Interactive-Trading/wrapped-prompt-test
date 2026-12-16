@@ -23,6 +23,7 @@ e = html.escape
 
 
 def ltr(s): return f'<bdi>{e(str(s))}</bdi>'
+def num(x): return e(f'{x:g}')  # a number the validator has already checked; escaped anyway
 def money(v, d=1): return f'{v:,.{d}f}'
 def big(musd): return f'${musd/1000:,.1f}B' if abs(musd) >= 1000 else f'${musd:,.0f}M'
 def dmy(s): return datetime.strptime(s, '%Y-%m-%d').strftime('%d.%m.%Y')
@@ -121,10 +122,10 @@ class Page:
         head = f'המחיר הנוכחי {"נמוך" if gap < 0 else "גבוה"} ב-{abs(gap):.0f}% מחציון יעדי האנליסטים'
         dist = ''
         if all(k in a for k in ('buy', 'hold', 'sell')) and a['buy'] + a['hold'] + a['sell']:
-            segs = [(a['buy'], BLUE, f"{a['buy']} קנייה"), (a['hold'], GRAY, f"{a['hold']} החזקה"), (a['sell'], ORANGE, f"{a['sell']} מכירה")]
+            segs = [(a['buy'], BLUE, f"{num(a['buy'])} קנייה"), (a['hold'], GRAY, f"{num(a['hold'])} החזקה"), (a['sell'], ORANGE, f"{num(a['sell'])} מכירה")]
             dist = '<div class="dist">' + ''.join(f'<i style="flex:{n};background:{c}">{t if n >= 2 else ""}</i>' for n, c, t in segs if n) + '</div>'
-            dist += f'<p class="cap">התפלגות דירוגי האנליסטים: {a["buy"]} קנייה, {a["hold"]} החזקה, {a["sell"]} מכירה (דירוגי האנליסטים, לא של החברה הזו).{self.n(a["source"])}</p>'
-        return (f'<figure class="chart"><figcaption><b>{head}</b><span>טווח יעדי המחיר של {a.get("count", "")} אנליסטים, דולר.</span></figcaption>'
+            dist += f'<p class="cap">התפלגות דירוגי האנליסטים: {num(a["buy"])} קנייה, {num(a["hold"])} החזקה, {num(a["sell"])} מכירה (דירוגי האנליסטים, לא של החברה הזו).{self.n(a["source"])}</p>'
+        return (f'<figure class="chart"><figcaption><b>{head}</b><span>טווח יעדי המחיר של {num(a["count"]) if "count" in a else ""} אנליסטים, דולר.</span></figcaption>'
                 f'<svg viewBox="0 0 760 120" role="img" aria-label="טווח יעדי מחיר" class="ltr">{s}</svg>{dist}</figure>')
 
     def range52(self):
@@ -132,7 +133,7 @@ class Page:
         if not all(k in m for k in ('low_52w', 'high_52w')): return ''
         lo, hi, p = m['low_52w'], m['high_52w'], self.r['price']['value']; pct = max(0, min(100, (p - lo) / (hi - lo) * 100))
         return (f'<p>טווח 52 שבועות: המחיר נמצא ב-{pct:.0f}% מהדרך מהשפל לשיא.{self.n(self.r["price"]["source"])}</p>'
-                f'<div class="r52"><span>{lo:g}</span><div class="bar"><b style="left:{pct:.0f}%"></b></div><span>{hi:g}</span></div>')
+                f'<div class="r52"><span>{num(lo)}</span><div class="bar"><b style="left:{pct:.0f}%"></b></div><span>{num(hi)}</span></div>')
 
     def price_chart(self):
         h = self.r.get('price_history')
@@ -143,7 +144,7 @@ class Page:
         allv = ys + bs; lo, hi = min(allv) - 4, max(allv) + 4
         X = lambda i: L + (W - L - R) * i / (n - 1); Y = lambda v: T + (H - T - Bm) * (1 - (v - lo) / (hi - lo))
         g = ''.join(f'<line x1="{L}" x2="{W-R}" y1="{Y(v):.1f}" y2="{Y(v):.1f}" class="grid"/><text x="{L-8}" y="{Y(v)+4:.1f}" class="ax" text-anchor="end">{v}</text>' for v in range(int(lo // 20 + 1) * 20, int(hi), 20))
-        g += ''.join(f'<text x="{X(i):.1f}" y="{H-8}" class="ax" text-anchor="middle">{dates[i][5:7]}/{dates[i][2:4]}</text>' for i in range(0, n, max(1, n // 6)))
+        g += ''.join(f'<text x="{X(i):.1f}" y="{H-8}" class="ax" text-anchor="middle">{e(dates[i][5:7])}/{e(dates[i][2:4])}</text>' for i in range(0, n, max(1, n // 6)))
         s = g
         if bs: s += f'<polyline points="{" ".join(f"{X(i):.1f},{Y(v):.1f}" for i, v in enumerate(bs))}" fill="none" stroke="{GRAY}" stroke-width="1.6" stroke-dasharray="5 4"/>'
         s += f'<polyline points="{" ".join(f"{X(i):.1f},{Y(v):.1f}" for i, v in enumerate(ys))}" fill="none" stroke="{BLUE}" stroke-width="2.4"/>'
@@ -200,7 +201,7 @@ class Page:
 <h3>מה כדאי לעקוב אחריו</h3><ul>{sp(r["narrative"]["watch"])}</ul></section>
 <section id="src"><h2>מקורות ומגבלות</h2><ol class="src">{srcs}</ol>{f"<h3>מה לא נמצא או לא אומת</h3><ul>{limits}</ul>" if limits else ""}
 <p class="disc">{DISCLAIMER}<br><span class="ltr">company-review · {e(co["ticker"])} · {asof}</span></p></section></main>
-<aside><h3>נתוני מפתח</h3><dl><dt>שווי שוק</dt><dd class="ltr">{big(mc)}</dd><dt>טווח 52 שבועות</dt><dd class="ltr">{r["market"].get("low_52w", "")} – {r["market"].get("high_52w", "")}</dd></dl>
+<aside><h3>נתוני מפתח</h3><dl><dt>שווי שוק</dt><dd class="ltr">{big(mc)}</dd><dt>טווח 52 שבועות</dt><dd class="ltr">{num(r["market"]["low_52w"]) if "low_52w" in r["market"] else ""} – {num(r["market"]["high_52w"]) if "high_52w" in r["market"] else ""}</dd></dl>
 <nav aria-label="ניווט בעמוד">{"".join(f'<a href="#{i}">{t}</a>' for i, t in nav)}</nav></aside></div><div id="tip" role="status"></div><script>{JS}</script></body></html>'''
 
 
